@@ -1,0 +1,105 @@
+# Slim Airflow 3 stack for local development.
+#
+# Trimmed-down version of Airflow's official compose:
+#   * single-node LocalExecutor (no Celery/Redis/Flower)
+#   * Postgres for the metastore
+#   * mounts ./dags, ./plugins, and ./data so code edits show up live
+#
+# Bring up with: `docker compose up --build`
+# UI:           http://localhost:8080   (login: airflow / airflow)
+
+x-airflow-common: &airflow-common
+  build: .
+  environment: &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+    AIRFLOW__CORE__FERNET_KEY: ""
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    # Local dev only — auto-grants admin to anyone logging in. Do NOT use in prod.
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"
+    # Airflow 3: task workers call back into the api-server's /execution/ endpoint.
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: "http://airflow-apiserver:8080/execution/"
+    # All services must sign internal JWTs with the SAME secret, or the
+    # api-server returns 403 to the scheduler's task workers.
+    AIRFLOW__API_AUTH__JWT_SECRET: "local-dev-only-not-a-real-secret"
+    # Auto-load Airflow connections from env vars. Airflow recognizes any
+    # variable of the form AIRFLOW_CONN_<UPPER_NAME> (JSON or URI body).
+    AIRFLOW_CONN_OPEN_EXCHANGE_RATES: >-
+      {"conn_type": "http",
+       "host": "https://openexchangerates.org",
+       "extra": {"app_id": "${OXR_APP_ID}"}}
+    AIRFLOW_CONN_DATABRICKS_DEFAULT: >-
+      {"conn_type": "databricks",
+       "host": "localhost",
+       "extra": {"local_path": "${FX_DELTA_PATH:-/opt/airflow/data/delta/fx_rates}"}}
+    PYTHONPATH: /opt/airflow/plugins
+  volumes:
+    - ./dags:/opt/airflow/dags
+    - ./plugins:/opt/airflow/plugins
+    - ./data:/opt/airflow/data
+    - airflow-logs:/opt/airflow/logs
+  user: "${AIRFLOW_UID:-50000}:0"
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 5s
+      retries: 10
+
+  airflow-init:
+    <<: *airflow-common
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        airflow db migrate
+
+  airflow-apiserver:
+    <<: *airflow-common
+    command: api-server
+    ports:
+      - "8080:8080"
+    restart: always
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    restart: always
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-dag-processor:
+    <<: *airflow-common
+    command: dag-processor
+    restart: always
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-triggerer:
+    <<: *airflow-common
+    command: triggerer
+    restart: always
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+
+volumes:
+  postgres-data:
+  airflow-logs:

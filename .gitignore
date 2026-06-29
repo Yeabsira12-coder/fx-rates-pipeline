@@ -1,0 +1,9 @@
+.env
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+data/delta/
+airflow-logs/
+*.egg-info/
+.DS_Store
