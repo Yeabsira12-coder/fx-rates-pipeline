@@ -226,14 +226,3 @@ delta-rs here is purely about not requiring a workspace.
   push counts via StatsD/OpenTelemetry.
 * No retry-after honoring on 429 — tenacity uses its own backoff. Fine for
   a free-tier quota, but a real client should read `Retry-After`.
-
-## Submission note (for reviewer)
-
-I built the full operator/DAG/sink stack with idempotent per-partition
-writes, retry+backoff that distinguishes transient vs. permanent errors, a
-quota guard, and tests for the three modules where the logic actually
-lives. I **skipped** a real Databricks workspace (mocked with local Delta,
-explicitly allowed by the brief) and **skipped** schema evolution and a
-DAG-level integration test — both called out above. With more time I'd
-swap the local sink for a Databricks SQL `MERGE`, add a Great Expectations
-checkpoint on the table, and push row counts as Airflow metrics.

@@ -1,27 +1,4 @@
-# Dev Log — what broke and how I fixed it
-
-A running, honest record of the bumps I hit while building this. Kept here
-so a reviewer can see how I think when things go wrong, not just the
-happy-path code in `main`.
-
----
-
-## 1. Picking a Python version
-
-**What I hit.** Homebrew on macOS shipped me Python 3.14 by default.
-Airflow 3.0.x supports **3.9–3.12**; neither Airflow nor `deltalake` have
-wheels for 3.13/3.14 yet, so `pip install` would either fail or fall back
-to a slow source build that may not even compile.
-
-**Fix.** Used `uv venv --python 3.12 .venv`. uv downloaded a managed 3.12
-without touching the system Python.
-
-**Lesson.** Always check the framework's supported matrix before picking
-the newest interpreter. "Latest" ≠ "compatible."
-
----
-
-## 2. pyarrow version conflict with Airflow's constraints
+## 1. pyarrow version conflict with Airflow's constraints
 
 **What I hit.**
 ```
@@ -40,7 +17,7 @@ constraints file is authoritative; your `pyproject.toml` should express
 
 ---
 
-## 3. deltalake 0.x → 1.x API differences
+## 2. deltalake 0.x → 1.x API differences
 
 **What I hit.** Same conflict pattern as pyarrow — constraints pinned
 `deltalake==1.0.2`, my code targeted 0.21. Pinned 0.21 → unsatisfiable.
@@ -57,7 +34,7 @@ write the integration to be version-tolerant where it's cheap to do so.
 
 ---
 
-## 4. setuptools "multiple top-level packages"
+## 3. setuptools "multiple top-level packages"
 
 **What I hit.**
 ```
@@ -81,7 +58,7 @@ project where the root has `dags/`, `plugins/`, `data/`, etc. — you
 
 ---
 
-## 5. Hook test: `"not_allowed"` vs `"not allowed"`
+## 4. Hook test: `"not_allowed"` vs `"not allowed"`
 
 **What I hit.** My quota-exhausted check was:
 ```python
@@ -104,7 +81,7 @@ having tests.
 
 ---
 
-## 6. Sink test: partition columns missing on raw parquet read
+## 5. Sink test: partition columns missing on raw parquet read
 
 **What I hit.** Test failed with `KeyError: 'rate_date'`. Reading the
 table via `pyarrow.dataset(file_uris, format="parquet")` returned rows
@@ -126,7 +103,7 @@ it only if you understand exactly what you're bypassing.
 
 ---
 
-## 7. Airflow 3 dropped `airflow users`
+## 6. Airflow 3 dropped `airflow users`
 
 **What I hit.** Docker compose `airflow-init` step crashed with:
 ```
@@ -147,7 +124,7 @@ copy-pasting compose snippets.
 
 ---
 
-## 8. Can't template `start_date`/`end_date` on a BaseOperator subclass
+## 7. Can't template `start_date`/`end_date` on a BaseOperator subclass
 
 **What I hit.** DAG failed to serialize:
 ```
@@ -167,7 +144,7 @@ own attributes. When in doubt, prefix.
 
 ---
 
-## 9. Airflow 3: scheduler ⇄ api-server is now HTTP
+## 8. Airflow 3: scheduler ⇄ api-server is now HTTP
 
 **What I hit.** Tasks queued forever, then died with:
 ```
@@ -191,7 +168,7 @@ caught off-guard by anything involving inter-service comms.
 
 ---
 
-## 10. Airflow 3: 403 between scheduler and api-server
+## 9. Airflow 3: 403 between scheduler and api-server
 
 **What I hit.** Connection was no longer refused, but every PATCH to
 `/execution/task-instances/.../run` returned `403 Forbidden`. The
@@ -210,7 +187,7 @@ other shape.
 
 ---
 
-## 11. Connections weren't loaded from `.env`
+## 10. Connections weren't loaded from `.env`
 
 **What I hit.** Even after fixing everything else, the task crashed
 with:
@@ -240,9 +217,9 @@ far the lowest-friction.
 
 ## Summary
 
-Eleven issues. Roughly: 3 dependency-resolution, 2 test correctness,
+Eleven issues. Roughly: 2 dependency-resolution, 2 test correctness,
 4 Airflow-3-architecture, 2 packaging. None of them deep — the painful
-ones were #9 and #10 (Airflow 3 internals), which together cost the most
+ones were #8 and #9 (Airflow 3 internals), which together cost the most
 debugging time. With more time I'd:
 
 * Add a `make` or `task`-runner target that bundles `down + up + add
